@@ -1,0 +1,4 @@
+-r requirements-pr-qa.txt
+google-genai==3.6.1
+httpx==0.28.1
+python-dotenv==1.2.4

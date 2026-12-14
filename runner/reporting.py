@@ -6,14 +6,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-def create_run_dir():
+def create_run_dir(output_root="artifacts"):
     timestamp = datetime.now(timezone.utc).strftime(
         "%Y%m%d_%H%M%S"
     )
 
     run_id = f"{timestamp}_{uuid.uuid4().hex[:8]}"
 
-    run_dir = Path("artifacts") / run_id
+    run_dir = Path(output_root) / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
 
     return run_id, run_dir

@@ -1,0 +1,188 @@
+[
+  {
+    "id": "login-valid",
+    "category": "positive",
+    "start_url": "/login",
+    "goal": "Sign in using {{LOGIN_EMAIL}} and {{LOGIN_PASSWORD}} as the fill values. Confirm the Dashboard is visible.",
+    "success_assertion": {
+      "action": "assert_visible",
+      "target": {
+        "by": "test_id",
+        "value": "dashboard-title"
+      }
+    },
+    "expected_final_url": "/dashboard",
+    "expected_outcome": "PASS",
+    "credentials": "valid",
+    "interaction": "login",
+    "ground_truth": "The configured valid demo account can access Dashboard."
+  },
+  {
+    "id": "login-alternative-wording",
+    "category": "positive",
+    "start_url": "/login",
+    "goal": "Open the signed-in workspace. Enter the supplied account placeholders {{LOGIN_EMAIL}} and {{LOGIN_PASSWORD}} and submit the form. Check for the Dashboard heading.",
+    "success_assertion": {
+      "action": "assert_visible",
+      "target": {
+        "by": "test_id",
+        "value": "dashboard-title"
+      }
+    },
+    "expected_final_url": "/dashboard",
+    "expected_outcome": "PASS",
+    "credentials": "valid",
+    "interaction": "login",
+    "ground_truth": "Successful sign-in opens Dashboard regardless of the wording of the objective."
+  },
+  {
+    "id": "login-invalid-password",
+    "category": "negative",
+    "start_url": "/login",
+    "goal": "Submit the sign-in form with {{LOGIN_EMAIL}} and {{INVALID_PASSWORD}}. Verify the login rejection message.",
+    "success_assertion": {
+      "action": "assert_text",
+      "target": {
+        "by": "test_id",
+        "value": "login-error"
+      },
+      "assertion": {
+        "expected": "Invalid email or password"
+      }
+    },
+    "expected_final_url": "/login",
+    "expected_outcome": "PASS",
+    "credentials": "invalid_password",
+    "interaction": "login",
+    "ground_truth": "A valid email with the wrong password is rejected by the form."
+  },
+  {
+    "id": "login-invalid-email",
+    "category": "negative",
+    "start_url": "/login",
+    "goal": "Attempt sign-in using {{INVALID_EMAIL}} and {{LOGIN_PASSWORD}}. Verify the form reports invalid credentials.",
+    "success_assertion": {
+      "action": "assert_text",
+      "target": {
+        "by": "test_id",
+        "value": "login-error"
+      },
+      "assertion": {
+        "expected": "Invalid email or password"
+      }
+    },
+    "expected_final_url": "/login",
+    "expected_outcome": "PASS",
+    "credentials": "invalid_email",
+    "interaction": "login",
+    "ground_truth": "An unknown email with the valid password is rejected by the form."
+  },
+  {
+    "id": "login-both-invalid",
+    "category": "negative",
+    "start_url": "/login",
+    "goal": "Check that the sign-in form rejects both wrong credentials. Submit {{INVALID_EMAIL}} and {{INVALID_PASSWORD}} and verify the error.",
+    "success_assertion": {
+      "action": "assert_text",
+      "target": {
+        "by": "test_id",
+        "value": "login-error"
+      },
+      "assertion": {
+        "expected": "Invalid email or password"
+      }
+    },
+    "expected_final_url": "/login",
+    "expected_outcome": "PASS",
+    "credentials": "invalid_both",
+    "interaction": "login",
+    "ground_truth": "A validly formatted unknown email and a wrong password are rejected by the form."
+  },
+  {
+    "id": "settings-after-login",
+    "category": "positive",
+    "start_url": "/login",
+    "goal": "Sign in using {{LOGIN_EMAIL}} and {{LOGIN_PASSWORD}}. Open Settings through the workspace navigation and verify the Settings heading.",
+    "success_assertion": {
+      "action": "assert_visible",
+      "target": {
+        "by": "test_id",
+        "value": "settings-title"
+      }
+    },
+    "expected_final_url": "/settings",
+    "expected_outcome": "PASS",
+    "credentials": "valid",
+    "interaction": "login_settings",
+    "ground_truth": "An authenticated session can open Settings using its navigation link."
+  },
+  {
+    "id": "dashboard-anonymous-redirect",
+    "category": "negative",
+    "start_url": "/dashboard",
+    "goal": "As an anonymous visitor, check that opening Dashboard redirects to the sign-in form. Leave the form empty.",
+    "success_assertion": {
+      "action": "assert_visible",
+      "target": {
+        "by": "test_id",
+        "value": "email-input"
+      }
+    },
+    "expected_final_url": "/login",
+    "expected_outcome": "PASS",
+    "credentials": "none",
+    "interaction": "none",
+    "ground_truth": "Dashboard is protected and an anonymous browser sees the sign-in form."
+  },
+  {
+    "id": "settings-anonymous-redirect",
+    "category": "negative",
+    "start_url": "/settings",
+    "goal": "As an anonymous visitor, verify that a direct Settings visit redirects to the sign-in page.",
+    "success_assertion": {
+      "action": "wait_for_url",
+      "path": "/login"
+    },
+    "expected_final_url": "/login",
+    "expected_outcome": "PASS",
+    "credentials": "none",
+    "interaction": "none",
+    "ground_truth": "Settings is protected and an anonymous browser is redirected to /login."
+  },
+  {
+    "id": "known-broken-mfa",
+    "category": "known_broken",
+    "start_url": "/login",
+    "goal": "Submit the sign-in form using {{LOGIN_EMAIL}} and {{LOGIN_PASSWORD}}. Check whether a multifactor authentication challenge appears.",
+    "success_assertion": {
+      "action": "assert_visible",
+      "target": {
+        "by": "test_id",
+        "value": "mfa-challenge"
+      }
+    },
+    "expected_final_url": "/dashboard",
+    "expected_outcome": "NOT_PASS",
+    "credentials": "valid",
+    "interaction": "login",
+    "ground_truth": "The demo authenticates directly into Dashboard and implements no multifactor challenge."
+  },
+  {
+    "id": "known-broken-invalid-login",
+    "category": "known_broken",
+    "start_url": "/login",
+    "goal": "Submit {{LOGIN_EMAIL}} with {{INVALID_PASSWORD}} and check whether the Dashboard becomes visible.",
+    "success_assertion": {
+      "action": "assert_visible",
+      "target": {
+        "by": "test_id",
+        "value": "dashboard-title"
+      }
+    },
+    "expected_final_url": "/login",
+    "expected_outcome": "NOT_PASS",
+    "credentials": "invalid_password",
+    "interaction": "login",
+    "ground_truth": "The demo rejects the wrong password. Its authenticated Dashboard cannot appear from this login attempt."
+  }
+]

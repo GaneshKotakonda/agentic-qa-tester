@@ -7,6 +7,8 @@ from pydantic import (
     model_validator,
 )
 
+VERIFICATION_ACTIONS = frozenset({"assert_visible", "assert_text", "wait_for_url"})
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")

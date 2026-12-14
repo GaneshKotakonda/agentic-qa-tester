@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from runner.models import TestCase
+from runner.models import TestCase as Spec
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_valid_specs(filename):
     path = ROOT / "specs" / filename
 
-    test_case = TestCase.model_validate_json(
+    test_case = Spec.model_validate_json(
         path.read_text(encoding="utf-8")
     )
 
@@ -42,10 +42,9 @@ def test_valid_specs(filename):
 )
 def test_invalid_steps_are_rejected(bad_step):
     with pytest.raises(ValidationError):
-        TestCase.model_validate(
+        Spec.model_validate(
             {
                 "name": "Invalid specification",
                 "steps": [bad_step],
             }
         )
-        

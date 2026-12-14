@@ -1,9 +1,10 @@
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from time import perf_counter
 
 from runner.reporting import create_run_dir, save_report
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import (
     Page,
@@ -11,44 +12,51 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from runner.models import TestCase
+from runner.models import TestCase, VERIFICATION_ACTIONS
 from runner.locators import get_locator
 
 
 TIMEOUT_MS = 5000
 
 
+class CrossOriginPath(ValueError):
+    pass
+
+
 def build_url(base_url: str, path: str) -> str:
-    if not path.startswith("/") or path.startswith("//"):
+    if (not path.startswith("/") or path.startswith("//") or "\\" in path
+            or any(ord(char) < 32 or ord(char) == 127 for char in path)):
         raise ValueError("Expected an application path starting with /")
 
-    return urljoin(
-        base_url.rstrip("/") + "/",
-        path.lstrip("/")
-    )
+    destination = urljoin(base_url.rstrip("/") + "/", path[1:])
+    base, target = urlsplit(base_url), urlsplit(destination)
+    if (target.scheme, target.netloc) != (base.scheme, base.netloc):
+        raise CrossOriginPath("Application path must stay on the base origin")
+    return destination
 
 
-def execute_step(page: Page, step: dict, base_url: str):
+def execute_step(page: Page, step: dict, base_url: str, *, exact=False, timeout_ms=None):
+    assertion_timeout = TIMEOUT_MS if timeout_ms is None else min(TIMEOUT_MS, timeout_ms)
     action = step["action"]
 
     if action == "goto":
         url = build_url(base_url, step["path"])
-        page.goto(url, wait_until="domcontentloaded")
+        page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
 
     elif action == "fill":
-        locator = get_locator(page, step["target"])
+        locator = get_locator(page, step["target"], exact=exact)
         locator.fill(step["value"])
 
     elif action == "click":
-        locator = get_locator(page, step["target"])
+        locator = get_locator(page, step["target"], exact=exact)
         locator.click()
 
     elif action == "assert_visible":
-        locator = get_locator(page, step["target"])
-        expect(locator).to_be_visible(timeout=TIMEOUT_MS)
+        locator = get_locator(page, step["target"], exact=exact)
+        expect(locator).to_be_visible(timeout=assertion_timeout)
 
     elif action == "assert_text":
-        locator = get_locator(page, step["target"])
+        locator = get_locator(page, step["target"], exact=exact)
 
         expected = step.get("expected")
 
@@ -66,25 +74,52 @@ def execute_step(page: Page, step: dict, base_url: str):
         if expected is None:
             raise ValueError("Missing expected assertion text")
 
-        expect(locator).to_have_text(
-            expected,
-            timeout=TIMEOUT_MS
-        )
+        if isinstance(step.get("assertion"), dict) and step["assertion"].get("mode") == "contains":
+            expect(locator).to_contain_text(expected, timeout=assertion_timeout)
+        else:
+            expect(locator).to_have_text(expected, timeout=assertion_timeout)
 
     elif action == "wait_for_url":
         url = build_url(base_url, step["path"])
-        page.wait_for_url(url, timeout=TIMEOUT_MS)
+        page.wait_for_url(lambda current_url: current_url == url, timeout=assertion_timeout)
 
     else:
         raise ValueError(f"Unsupported action: {action}")
 
 
 
-def run_test(spec_path: str, base_url: str):
+def run_steps(page, steps, base_url, *, record_step, execute=None):
+    """Execute the structured spec in order and report each attempted step."""
+    execute = execute_step if execute is None else execute
+    for index, step in enumerate(steps, start=1):
+        started = perf_counter()
+        error = None
+        try:
+            execute(page, step.model_dump(mode="json", exclude_none=True), base_url)
+        except Exception as exc:
+            error = exc
+            raise
+        finally:
+            record_step(index, step, (perf_counter() - started) * 1000, error)
+
+
+@contextmanager
+def demo_browser_context(playwright, base_url):
+    from runner.agent.safety import SafetyPolicy, attach_network_guard, get_origin
+
+    policy = SafetyPolicy(frozenset({get_origin(base_url)}), frozenset(), frozenset())
+    with playwright.chromium.launch(headless=True) as browser:
+        with browser.new_context(service_workers="block", accept_downloads=False) as context:
+            attach_network_guard(context, policy)
+            yield context
+
+
+def run_test(spec_path: str, base_url: str, output_root: str = "artifacts", *, browser_context=None):
+    local_evidence = browser_context is None
     content = Path(spec_path).read_text(encoding="utf-8")
     test_case = TestCase.model_validate_json(content)
 
-    run_id, run_dir = create_run_dir()
+    run_id, run_dir = create_run_dir(output_root)
     start_time = perf_counter()
 
     report = {
@@ -98,111 +133,55 @@ def run_test(spec_path: str, base_url: str):
         "failed_step": None,
         "error": None,
         "screenshot": None,
-        "trace": "trace.zip",
+        "trace": "trace.zip" if local_evidence else None,
         "steps": []
     }
 
     try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(
-                headless=True
-            )
-
+        if not any(step.action in VERIFICATION_ACTIONS for step in test_case.steps):
+            raise ValueError("A deterministic test requires a verification step")
+        with sync_playwright() as playwright, (
+            demo_browser_context(playwright, base_url) if local_evidence else browser_context(playwright)
+        ) as context:
+            if local_evidence:
+                context.tracing.start(screenshots=True, snapshots=True, sources=True)
             try:
-                context = browser.new_context()
+                page = context.new_page()
+                page.set_default_timeout(TIMEOUT_MS)
+                page.set_default_navigation_timeout(10000)
 
-                try:
-                    context.tracing.start(
-                        screenshots=True,
-                        snapshots=True,
-                        sources=True
-                    )
-
+                def record_step(index, step, elapsed, error):
+                    step_result = {
+                        "step_index": index,
+                        "action": step.action,
+                        "status": "FAIL" if error else "PASS",
+                        "duration_ms": round(elapsed, 2),
+                        "error": (str(error) if local_evidence else type(error).__name__) if error else None,
+                    }
+                    report["steps"].append(step_result)
+                    if error is None:
+                        return
+                    report["failed_step"] = index
+                    if not local_evidence:
+                        return
                     try:
-                        page = context.new_page()
-                        page.set_default_timeout(TIMEOUT_MS)
-                        page.set_default_navigation_timeout(10000)
+                        page.screenshot(path=str(run_dir / "failure.png"), full_page=True, timeout=3000)
+                        report["screenshot"] = "failure.png"
+                    except Exception as screenshot_error:
+                        report["screenshot_error"] = str(screenshot_error)
 
-                        for index, step in enumerate(
-                            test_case.steps, start=1
-                        ):
-                            data = step.model_dump(
-                                mode="json",
-                                exclude_none=True
-                            )
+                def execute(page, data, base_url):
+                    print(f"Running step {len(report['steps']) + 1}: {data['action']}")
+                    execute_step(page, data, base_url)
 
-                            action = data["action"]
-                            step_start = perf_counter()
-
-                            step_result = {
-                                "step_index": index,
-                                "action": action,
-                                "status": "PASS",
-                                "duration_ms": 0,
-                                "error": None
-                            }
-
-                            print(
-                                f"Running step {index}: {action}"
-                            )
-
-                            try:
-                                execute_step(
-                                    page, data, base_url
-                                )
-
-                            except Exception as error:
-                                step_result["status"] = "FAIL"
-                                step_result["error"] = str(error)
-                                report["failed_step"] = index
-
-                                screenshot_path = (
-                                    run_dir / "failure.png"
-                                )
-
-                                try:
-                                    page.screenshot(
-                                        path=str(screenshot_path),
-                                        full_page=True,
-                                        timeout=3000
-                                    )
-                                    report["screenshot"] = (
-                                        "failure.png"
-                                    )
-                                except Exception as screenshot_error:
-                                    report["screenshot_error"] = str(
-                                        screenshot_error
-                                    )
-
-                                raise
-
-                            finally:
-                                elapsed = (
-                                    perf_counter() - step_start
-                                ) * 1000
-
-                                step_result["duration_ms"] = round(
-                                    elapsed, 2
-                                )
-
-                                report["steps"].append(
-                                    step_result
-                                )
-
-                    finally:
-                        context.tracing.stop(
-                            path=str(run_dir / "trace.zip")
-                        )
-
-                finally:
-                    context.close()
-
+                run_steps(page, test_case.steps, base_url, record_step=record_step, execute=execute)
             finally:
-                browser.close()
+                if local_evidence:
+                    context.tracing.stop(path=str(run_dir / "trace.zip"))
 
     except Exception as error:
         report["status"] = "FAIL"
-        report["error"] = str(error)
+        report["error"] = str(error) if local_evidence else type(error).__name__
 
         print(f"FAIL: {test_case.name}")
         raise
@@ -222,5 +201,3 @@ def run_test(spec_path: str, base_url: str):
         print(f"Report saved: {report_path}")
 
     return report
-
-    

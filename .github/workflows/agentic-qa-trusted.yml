@@ -1,0 +1,75 @@
+name: Agentic QA Trusted
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  trusted-qa:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref_protected && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: qa-trusted
+    steps:
+      - name: Check out the reviewed default-branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - name: Install tools and build the bundled demo
+        run: |
+          python -m pip install -r .github/requirements-pr-qa.txt
+          python -m playwright install --with-deps chromium
+          npm ci --prefix demo-app
+          npm --prefix demo-app run build
+      - name: Required deterministic baseline
+        id: baseline
+        timeout-minutes: 5
+        run: python scripts/pr_qa.py
+      - name: Install optional Gemini dependencies
+        if: ${{ vars.QA_ENABLE_AI == 'true' }}
+        run: python -m pip install -r .github/requirements-trusted-qa.txt
+      - name: Optional Gemini check against the bundled demo
+        if: ${{ vars.QA_ENABLE_AI == 'true' }}
+        timeout-minutes: 4
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          QA_TRUSTED_REF: ${{ format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: python -m scripts.ci_ai
+      - name: Deterministic deployment preview check
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' && vars.QA_BASE_URL != '' }}
+        timeout-minutes: 5
+        env:
+          QA_BASE_URL: ${{ vars.QA_BASE_URL }}
+          QA_APPROVED_HOSTS: ${{ vars.QA_APPROVED_HOSTS }}
+        run: python scripts/pr_qa.py --output artifacts/preview-qa
+      - name: Publish deterministic summaries
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          if [[ -f artifacts/pr-qa/summary.md ]]; then
+            cat artifacts/pr-qa/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -f artifacts/preview-qa/summary.md ]]; then
+            printf '\n### Deployment preview\n\n' >> "$GITHUB_STEP_SUMMARY"
+            cat artifacts/preview-qa/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload trusted QA evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agentic-qa-trusted-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/pr-qa/
+            artifacts/preview-qa/
+            artifacts/ci-ai/
+          if-no-files-found: warn

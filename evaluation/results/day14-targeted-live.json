@@ -1,0 +1,94 @@
+{
+  "mode": "live",
+  "repeat": 1,
+  "summary": {
+    "scenarios": 1,
+    "planned_executions": 1,
+    "executions": 1,
+    "status_counts": {
+      "PASS": 1,
+      "FAIL": 0,
+      "INCONCLUSIVE": 0
+    },
+    "classification_counts": {
+      "verified_completion": 1,
+      "false_positive_pass": 0,
+      "failed": 0,
+      "inconclusive": 0
+    },
+    "verified_completions": 1,
+    "verified_completion_rate": 1.0,
+    "expected_pass_completion_rate": 1.0,
+    "successful_negative_tests": 1,
+    "false_positive_passes": 0,
+    "false_positive_rate": 0.0,
+    "known_broken_executions": 0,
+    "known_broken_false_positive_rate": null,
+    "expected_url_mismatches": 0,
+    "average_actions": 3,
+    "average_duration_seconds": 1.7155,
+    "gemini_requests": 1,
+    "runs_without_gemini_requests": 0,
+    "average_requests": 1,
+    "average_planning_ms": 1106.912,
+    "average_execution_ms": 48.144,
+    "average_verification_ms": 303.246,
+    "local_recovery_attempts": 0,
+    "successful_local_recoveries": 0,
+    "replanning_attempts": 0,
+    "average_recovery_ms": 0.0,
+    "token_usage": {
+      "prompt_tokens": 718,
+      "candidate_tokens": 169,
+      "total_tokens": 887
+    },
+    "runs_with_token_usage": 1,
+    "common_reasons": []
+  },
+  "scenarios": [
+    {
+      "id": "login-invalid-password",
+      "category": "negative",
+      "expected_outcome": "PASS",
+      "expected_final_url": "/login"
+    }
+  ],
+  "runs": [
+    {
+      "scenario_id": "login-invalid-password",
+      "category": "negative",
+      "repetition": 1,
+      "agent_status": "PASS",
+      "classification": "verified_completion",
+      "assertion_recheck": "passed",
+      "verification": "passed",
+      "final_url": "http://localhost:5173/login",
+      "final_path": "/login",
+      "expected_url_matches": true,
+      "proposed_actions": 3,
+      "actions": 3,
+      "duration_seconds": 1.7155,
+      "requests": 1,
+      "planning_ms": 1106.912,
+      "execution_ms": 48.144,
+      "verification_ms": 303.246,
+      "local_recovery_attempts": 0,
+      "local_recoveries": 0,
+      "replanning_attempts": 0,
+      "recovery_ms": 0.0,
+      "token_usage": {
+        "prompt_tokens": 718,
+        "candidate_tokens": 169,
+        "total_tokens": 887
+      },
+      "reason": null,
+      "failure_category": null,
+      "policy_rule": null,
+      "failed_action_index": null,
+      "model_response": "action",
+      "locator_status": "unique",
+      "recovery_attempted": false
+    }
+  ],
+  "stop_reason": null
+}
