@@ -1,4 +1,3 @@
-
 {
   "name": "Valid login",
   "steps": [
@@ -38,7 +37,7 @@
       "action": "assert_visible",
       "target": {
         "by": "test_id",
-        "value": "dashboard-title"
+        "value": "dashboard-title-demo-broken"
       }
     }
   ]
