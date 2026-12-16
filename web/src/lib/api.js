@@ -20,7 +20,10 @@ export class ApiError extends Error {
   }
 }
 
+const sameOrigin = import.meta.env.VITE_SAME_ORIGIN === 'true';
+
 function apiUrl(path) {
+  if (sameOrigin) return path;
   const origin = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
   return `${origin}${path}`;
 }
@@ -32,7 +35,7 @@ async function request(path, { method = 'GET', payload, signal } = {}) {
   let response;
   try {
     response = await fetch(apiUrl(path), {
-      method, headers, credentials: 'omit', signal,
+      method, headers, credentials: sameOrigin ? 'same-origin' : 'omit', signal,
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
   } catch (error) {
