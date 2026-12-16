@@ -26,6 +26,18 @@ def postgres_url(
     database_name: str | None = None,
 ) -> URL:
 
+    # Managed hosts such as Render provide an internal PostgreSQL URL.
+    # Preserve the existing DB_* configuration for local development.
+    connection_string = os.getenv("DATABASE_URL")
+    if connection_string:
+        parsed = make_url(connection_string)
+        if parsed.get_backend_name() != "postgresql":
+            raise ValueError("DATABASE_URL must reference PostgreSQL")
+        return parsed.set(
+            drivername="postgresql+psycopg",
+            database=database_name or parsed.database,
+        )
+
     required = [
         "DB_USER",
         "DB_PASSWORD",
